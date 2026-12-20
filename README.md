@@ -2,6 +2,9 @@
 
 A React + Vite feedback form that sends five matching fields to an n8n Webhook. The n8n workflow validates the submission, classifies its rating, appends it to Google Sheets, and sends a thank-you email.
 
+# live link for this project
+https://vusim-n8n-automation.netlify.app/
+
 ## Requirements
 
 - Node.js 20.19+ or 22.12+
@@ -102,10 +105,3 @@ npm run build
 
 Live Google Sheets/email tests require your credentials and an active/test-listening n8n workflow. Do not use a production recipient for repeated tests; use an address you control.
 
-## Loom recording and reflection
-
-See [docs/loom-checklist.md](docs/loom-checklist.md) for a recording sequence and [docs/reflection.md](docs/reflection.md) for the assignment reflection.
-
-## Screenshot
-
-After importing and configuring the workflow, open it in n8n, fit the full canvas to the screen, and save a screenshot as `n8n/student-feedback-workflow.png`. The export is provided here, but an actual n8n editor screenshot cannot be captured until it is imported into your authenticated n8n account.
