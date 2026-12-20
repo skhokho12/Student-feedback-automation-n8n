@@ -1,0 +1,345 @@
+{
+  "name": "Student Feedback Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "student-feedback",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173"
+        }
+      },
+      "id": "0f6e1d52-9f46-43c0-80da-0a314a7b1281",
+      "name": "Feedback Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [220, 360],
+      "webhookId": "student-feedback"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $input.first().json;\nconst body = request.body && typeof request.body === 'object' ? request.body : request;\nconst text = (value) => typeof value === 'string' ? value.trim() : '';\nconst studentName = text(body.studentName);\nconst email = text(body.email);\nconst courseName = text(body.courseName);\nconst feedbackMessage = text(body.feedbackMessage);\nconst rating = Number(body.rating);\nconst errors = [];\n\nif (!studentName) errors.push('Student name is required.');\nif (!email) errors.push('Email address is required.');\nif (!courseName) errors.push('Course name is required.');\nif (!feedbackMessage) errors.push('Feedback message is required.');\nif (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) errors.push('Enter a valid email address.');\nif (!Number.isInteger(rating) || rating < 1 || rating > 5) errors.push('Rating must be a whole number from 1 to 5.');\nif (studentName.length > 120) errors.push('Student name must be 120 characters or fewer.');\nif (courseName.length > 200) errors.push('Course name must be 200 characters or fewer.');\nif (feedbackMessage.length > 5000) errors.push('Feedback message must be 5000 characters or fewer.');\n\nreturn [{ json: {\n  studentName,\n  email,\n  courseName,\n  rating: Number.isInteger(rating) ? rating : null,\n  feedbackMessage,\n  ratingCategory: Number.isInteger(rating) && rating <= 2 ? 'Needs Improvement' : 'Positive Feedback',\n  receivedAt: new Date().toISOString(),\n  valid: errors.length === 0,\n  validationError: errors.join(' ')\n} }];"
+      },
+      "id": "49bf5046-67b0-43a8-88d4-85ee48a4d453",
+      "name": "Validate and Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 360]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f3ca4781-d888-4e15-8fc7-8fa4fb1e97be",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4196cc4b-f40a-494b-9bb4-481ee21b4c00",
+      "name": "Required fields valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 360]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, message: $json.validationError } }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:5173"
+              }
+            ]
+          }
+        }
+      },
+      "id": "4380b9dc-029d-4c79-a50d-b2e05a31a849",
+      "name": "Reject Invalid Feedback",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.3,
+      "position": [900, 560]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd1d77bb-7758-4602-8e95-7d61ef754cf2",
+              "leftValue": "={{ $json.rating }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a6c76dd-1a5b-4e81-82c8-b1d46b68e521",
+      "name": "Rating 1 or 2?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [900, 280]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const feedback = $('Validate and Classify').first().json;\nreturn [{ json: {\n  'Submitted At': feedback.receivedAt,\n  'Student Name': feedback.studentName,\n  'Email': feedback.email,\n  'Course Name': feedback.courseName,\n  'Rating': feedback.rating,\n  'Rating Category': feedback.ratingCategory,\n  'Feedback Message': feedback.feedbackMessage\n} }];"
+      },
+      "id": "a65ac377-52d3-422e-8187-14e0822efded",
+      "name": "Prepare Sheet Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 280]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Feedback",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Submitted At": "={{ $json['Submitted At'] }}",
+            "Student Name": "={{ $json['Student Name'] }}",
+            "Email": "={{ $json.Email }}",
+            "Course Name": "={{ $json['Course Name'] }}",
+            "Rating": "={{ $json.Rating }}",
+            "Rating Category": "={{ $json['Rating Category'] }}",
+            "Feedback Message": "={{ $json['Feedback Message'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Submitted At",
+              "displayName": "Submitted At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student Name",
+              "displayName": "Student Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Course Name",
+              "displayName": "Course Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rating Category",
+              "displayName": "Rating Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Feedback Message",
+              "displayName": "Feedback Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ae73a765-d397-4fdc-8a08-11f385a7b9cc",
+      "name": "Append Feedback to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1380, 280],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Validate and Classify').first().json.email }}",
+        "subject": "Thank you for your course feedback",
+        "emailType": "text",
+        "message": "={{ 'Hi ' + $('Validate and Classify').first().json.studentName + ',\\n\\nThank you for sharing your feedback about ' + $('Validate and Classify').first().json.courseName + '. We appreciate you taking the time to help us improve the learning experience.\\n\\nYour rating: ' + $('Validate and Classify').first().json.rating + '/5 (' + $('Validate and Classify').first().json.ratingCategory + ').' }}"
+      },
+      "id": "c7022075-69a9-468b-9a9e-c71efc887d11",
+      "name": "Send Thank-you Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1620, 280],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, message: 'Thank you. Your feedback was submitted.' } }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:5173"
+              }
+            ]
+          }
+        }
+      },
+      "id": "858236d9-f12d-4d05-88bf-7d6a606f39bc",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.3,
+      "position": [1860, 180]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, message: 'We could not save your feedback right now. Please try again later.' } }}",
+        "options": {
+          "responseCode": 500,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:5173"
+              }
+            ]
+          }
+        }
+      },
+      "id": "ab6f80cb-c50c-4c0a-b75a-72b4d5950d84",
+      "name": "Respond Processing Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.3,
+      "position": [1860, 440]
+    }
+  ],
+  "connections": {
+    "Feedback Webhook": {
+      "main": [
+        [{ "node": "Validate and Classify", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validate and Classify": {
+      "main": [
+        [{ "node": "Required fields valid?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Required fields valid?": {
+      "main": [
+        [{ "node": "Rating 1 or 2?", "type": "main", "index": 0 }],
+        [{ "node": "Reject Invalid Feedback", "type": "main", "index": 0 }]
+      ]
+    },
+    "Rating 1 or 2?": {
+      "main": [
+        [{ "node": "Prepare Sheet Row", "type": "main", "index": 0 }],
+        [{ "node": "Prepare Sheet Row", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Sheet Row": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Feedback to Google Sheets": {
+      "main": [
+        [{ "node": "Send Thank-you Email", "type": "main", "index": 0 }],
+        [{ "node": "Respond Processing Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Thank-you Email": {
+      "main": [
+        [{ "node": "Respond Success", "type": "main", "index": 0 }],
+        [{ "node": "Respond Processing Error", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "versionId": "f96fc433-9a61-4d18-bef0-991dc6b6e63f",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
